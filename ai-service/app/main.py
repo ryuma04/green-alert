@@ -5,6 +5,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.config import settings
+from app.schemas import (
+    ETARequest,
+    ETAResponse,
+    RankHospitalsRequest,
+    RankHospitalsResponse,
+    ReadinessRequest,
+    ReadinessResponse,
+    TriageRequest,
+    TriageResponse,
+)
+from app.scoring import predict_eta, predict_readiness, rank_hospitals
+from app.triage import analyze_triage
 
 app = FastAPI(
     title="Golden-Hour AI Service",
@@ -53,3 +65,22 @@ def ai_status() -> dict:
         ],
     }
 
+
+@app.post("/ai/triage", response_model=TriageResponse)
+def triage_endpoint(payload: TriageRequest) -> TriageResponse:
+    return analyze_triage(payload)
+
+
+@app.post("/ai/predict-eta", response_model=ETAResponse)
+def eta_endpoint(payload: ETARequest) -> ETAResponse:
+    return predict_eta(payload)
+
+
+@app.post("/ai/predict-readiness", response_model=ReadinessResponse)
+def readiness_endpoint(payload: ReadinessRequest) -> ReadinessResponse:
+    return predict_readiness(payload)
+
+
+@app.post("/ai/rank-hospitals", response_model=RankHospitalsResponse)
+def rank_endpoint(payload: RankHospitalsRequest) -> RankHospitalsResponse:
+    return rank_hospitals(payload)

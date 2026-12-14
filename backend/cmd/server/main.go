@@ -13,6 +13,8 @@ import (
 	"goldenhour-backend/internal/aiclient"
 	"goldenhour-backend/internal/api"
 	"goldenhour-backend/internal/config"
+	"goldenhour-backend/internal/routing"
+	"goldenhour-backend/internal/store"
 )
 
 func main() {
@@ -20,13 +22,20 @@ func main() {
 	cfg := config.Load()
 
 	ai := aiclient.New(cfg.AIServiceURL)
-	router := api.NewRouter(cfg, ai)
+	rt := routing.NewRouter("")
+	eng := store.NewEngine(cfg.CityID, ai, rt)
+
+	tickerCtx, cancelTicker := context.WithCancel(context.Background())
+	defer cancelTicker()
+	go eng.StartTicker(tickerCtx)
+
+	router := api.NewRouter(cfg, ai, eng)
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
 		Handler:      router,
 		ReadTimeout:  cfg.ReadTimeout,
-		WriteTimeout: cfg.WriteTimeout,
+		WriteTimeout: 0, // Allow long-lived SSE streams
 	}
 
 	go func() {
@@ -42,10 +51,10 @@ func main() {
 	<-stop
 
 	logger.Info("shutting down go backend")
+	cancelTicker()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Error("graceful shutdown failed", "error", err)
 	}
 }
-
