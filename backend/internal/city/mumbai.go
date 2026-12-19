@@ -395,3 +395,79 @@ func InitialAmbulances() []domain.Ambulance {
 	}
 }
 
+// MumbaiTrafficJunctions returns major Mumbai arterial choke points for Green Corridor pre-clearance.
+func MumbaiTrafficJunctions() []domain.TrafficJunction {
+	return []domain.TrafficJunction{
+		{
+			ID:         "junc-jvlr-weh",
+			Name:       "JVLR – WEH Flyover (Jogeshwari)",
+			Corridor:   "WEH / JVLR",
+			Location:   domain.LatLng{Lat: 19.1336, Lng: 72.8533},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-andheri-weh",
+			Name:       "Andheri Flyover / Gundavali (WEH)",
+			Corridor:   "WEH",
+			Location:   domain.LatLng{Lat: 19.1155, Lng: 72.8536},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-parle-weh",
+			Name:       "Vile Parle / Milan Subway (WEH)",
+			Corridor:   "WEH",
+			Location:   domain.LatLng{Lat: 19.0935, Lng: 72.8505},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-saki-naka",
+			Name:       "Saki Naka Junction (Andheri-Kurla Rd)",
+			Corridor:   "JVLR / LBS",
+			Location:   domain.LatLng{Lat: 19.1037, Lng: 72.8878},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-vakola",
+			Name:       "Vakola Flyover Junction (Santacruz)",
+			Corridor:   "WEH",
+			Location:   domain.LatLng{Lat: 19.0785, Lng: 72.8498},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-kalanagar",
+			Name:       "Kalanagar Junction (Bandra)",
+			Corridor:   "WEH / BKC",
+			Location:   domain.LatLng{Lat: 19.0588, Lng: 72.8489},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-kurla-lbs",
+			Name:       "Kurla Depot / LBS – CST Rd Junction",
+			Corridor:   "LBS",
+			Location:   domain.LatLng{Lat: 19.0738, Lng: 72.8788},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-sion-circle",
+			Name:       "Sion Circle (EEH Entry)",
+			Corridor:   "EEH / SOUTH_CENTRAL",
+			Location:   domain.LatLng{Lat: 19.0434, Lng: 72.8618},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-hindmata",
+			Name:       "Hindmata / Dadar TT Circle",
+			Corridor:   "SOUTH_CENTRAL",
+			Location:   domain.LatLng{Lat: 19.0124, Lng: 72.8442},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+		{
+			ID:         "junc-vashi-toll",
+			Name:       "Vashi Creek Bridge / Sion–Panvel Toll",
+			Corridor:   "SION_PANVEL",
+			Location:   domain.LatLng{Lat: 19.0645, Lng: 72.9772},
+			Provenance: "REAL_MUMBAI_JUNCTION_COORD",
+		},
+	}
+}
+

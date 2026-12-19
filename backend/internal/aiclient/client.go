@@ -63,6 +63,7 @@ type RankHospitalsResponse struct {
 	EstimatedMinutesSaved    int                           `json:"estimated_minutes_saved"`
 	SecondaryTransferAvoided bool                          `json:"secondary_transfer_avoided"`
 	StabilizeFirstAlert      *string                       `json:"stabilize_first_alert"`
+	StabilizePlan            *domain.StabilizePlan         `json:"stabilize_plan,omitempty"`
 }
 
 // Client communicates with the Python FastAPI AI service.

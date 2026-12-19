@@ -12,6 +12,7 @@ from app.schemas import (
     RankHospitalsResponse,
     ReadinessRequest,
     ReadinessResponse,
+    StabilizePlan,
 )
 
 # Typical Mumbai arterial rush multipliers during peak windows
@@ -319,11 +320,32 @@ def rank_hospitals(req: RankHospitalsRequest) -> RankHospitalsResponse:
         comparison = f"Nearest facility {top_rec.hospital_name} ({top_rec.eta_p50_min}m) is also clinically ready."
 
     stabilize_alert: str | None = None
+    stabilize_plan: StabilizePlan | None = None
     if top_rec.eta_p50_min > req.triage.stability_window_min:
         stabilize_alert = (
             f"Best definitive care ({top_rec.hospital_name}) ETA {top_rec.eta_p50_min}m exceeds "
             f"{req.triage.stability_window_min}m stability window — consider nearest ER stabilization en route."
         )
+        # Find fastest ER-capable facility for Tier-1 stabilization hop
+        er_candidates = [
+            (h, eta)
+            for _, h, eta, _ in scored
+            if h.id != top_rec.hospital_id and h.er_beds_available > 0 and eta.eta_p50_min < top_rec.eta_p50_min
+        ]
+        if er_candidates:
+            stab_h, stab_eta = min(er_candidates, key=lambda item: item[1].eta_p50_min)
+            stabilize_plan = StabilizePlan(
+                stabilize_hospital_id=stab_h.id,
+                stabilize_hospital_name=stab_h.name,
+                stabilize_eta_min=stab_eta.eta_p50_min,
+                definitive_hospital_id=top_rec.hospital_id,
+                definitive_hospital_name=top_rec.hospital_name,
+                definitive_eta_min=top_rec.eta_p50_min,
+                rationale=(
+                    f"Airway/hemodynamic stabilization at {stab_h.name} ({stab_eta.eta_p50_min}m) "
+                    f"before pre-booked tertiary transfer to {top_rec.hospital_name} ({top_rec.eta_p50_min}m)."
+                ),
+            )
 
     return RankHospitalsResponse(
         recommendations=recommendations,
@@ -333,5 +355,6 @@ def rank_hospitals(req: RankHospitalsRequest) -> RankHospitalsResponse:
         estimated_minutes_saved=minutes_saved,
         secondary_transfer_avoided=secondary_avoided,
         stabilize_first_alert=stabilize_alert,
+        stabilize_plan=stabilize_plan,
     )
 

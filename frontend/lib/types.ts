@@ -126,6 +126,58 @@ export interface EmergencyCase {
   minutes_saved: number;
   secondary_transfer_avoided: boolean;
   nearest_comparison: string;
+  green_corridor?: GreenCorridorSignal[];
+}
+
+export interface StabilizePlan {
+  stabilize_hospital_id: string;
+  stabilize_hospital_name: string;
+  stabilize_eta_min: number;
+  definitive_hospital_id: string;
+  definitive_hospital_name: string;
+  definitive_eta_min: number;
+  rationale: string;
+}
+
+export interface TrafficJunction {
+  id: string;
+  name: string;
+  corridor: string;
+  location: LatLng;
+  provenance: string;
+}
+
+export interface GreenCorridorSignal {
+  junction_id: string;
+  junction_name: string;
+  corridor: string;
+  location: LatLng;
+  eta_window_min: number;
+  status: "REQUESTED" | "CLEARED";
+  cleared_at?: string;
+}
+
+export interface AuditEvent {
+  timestamp: string;
+  actor_role: string;
+  action: string;
+  case_id: string;
+  data_scope: string;
+  dpdp_note: string;
+}
+
+export interface DataProvenanceItem {
+  dataset: string;
+  category: string;
+  source: string;
+}
+
+export interface DPDPInspectorView {
+  case_id: string;
+  hospital_payload: HospitalPreAlertView;
+  family_payload: FamilyTrackerView;
+  audit_trail: AuditEvent[];
+  data_provenance: DataProvenanceItem[];
 }
 
 export interface SimState {
@@ -146,8 +198,10 @@ export interface Snapshot {
   timestamp: string;
   hospitals: Hospital[];
   flood_zones: FloodZone[];
+  traffic_junctions?: TrafficJunction[];
   ambulances: Ambulance[];
   cases: EmergencyCase[];
+  audit_events?: AuditEvent[];
   sim_state: SimState;
   impact_metrics: ImpactMetrics;
 }
@@ -161,6 +215,7 @@ export interface EvaluateResponse {
   estimated_minutes_saved: number;
   secondary_transfer_avoided: boolean;
   stabilize_first_alert?: string | null;
+  stabilize_plan?: StabilizePlan | null;
 }
 
 export interface HospitalPreAlertView {

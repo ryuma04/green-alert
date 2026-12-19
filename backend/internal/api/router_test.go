@@ -127,6 +127,20 @@ func TestDPDPFamilyPrivacyAndAutoDiversion(t *testing.T) {
 		t.Fatalf("unexpected family view: %s", string(rawFam))
 	}
 
+	// Verify DPDP inspector returns both views + audit trail
+	inspector, ok := eng.GetDPDPInspector(ec.ID)
+	if !ok || len(inspector.AuditTrail) == 0 || len(inspector.DataProvenance) == 0 {
+		t.Fatalf("expected DPDP inspector payload with audit trail and provenance")
+	}
+
+	// Verify Green Corridor junction clearance when present
+	if len(ec.GreenCorridor) > 0 {
+		cleared, err := eng.ClearCorridorJunction(ec.ID, ec.GreenCorridor[0].JunctionID)
+		if err != nil || cleared.GreenCorridor[0].Status != "CLEARED" {
+			t.Fatalf("expected junction clearance, got err=%v", err)
+		}
+	}
+
 	// Drop ICU beds on assigned hospital to 0 -> triggers automatic diversion
 	zero := 0
 	_, diverted, err := eng.UpdateHospitalReadiness(context.Background(), target.HospitalID, store.ReadinessPatch{

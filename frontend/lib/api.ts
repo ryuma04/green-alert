@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type {
+  DPDPInspectorView,
   EmergencyCase,
   EvaluateResponse,
   FamilyTrackerView,
@@ -136,6 +137,21 @@ export function setSimEnvironment(payload: {
 
 export function resetDemo(): Promise<Snapshot> {
   return apiFetch("/api/v1/sim/reset", { method: "POST" });
+}
+
+export function clearCorridorJunction(
+  caseId: string,
+  junctionId: string
+): Promise<EmergencyCase> {
+  return apiFetch(`/api/v1/cases/${caseId}/corridor/${junctionId}/clear`, {
+    method: "POST",
+  });
+}
+
+export function fetchDPDPInspector(
+  caseId: string
+): Promise<DPDPInspectorView> {
+  return apiFetch(`/api/v1/cases/${caseId}/dpdp-inspect`);
 }
 
 export function useSnapshotStream(paused = false) {

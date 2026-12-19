@@ -215,6 +215,24 @@ func registerEngineRoutes(mux *http.ServeMux, eng *store.Engine) {
 		writeJSON(w, http.StatusOK, ec)
 	})
 
+	mux.HandleFunc("POST /api/v1/cases/{id}/corridor/{junctionId}/clear", func(w http.ResponseWriter, r *http.Request) {
+		ec, err := eng.ClearCorridorJunction(r.PathValue("id"), r.PathValue("junctionId"))
+		if err != nil {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, ec)
+	})
+
+	mux.HandleFunc("GET /api/v1/cases/{id}/dpdp-inspect", func(w http.ResponseWriter, r *http.Request) {
+		view, ok := eng.GetDPDPInspector(r.PathValue("id"))
+		if !ok {
+			writeError(w, http.StatusNotFound, "case not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	})
+
 	mux.HandleFunc("GET /api/v1/family/{token}", func(w http.ResponseWriter, r *http.Request) {
 		view, ok := eng.GetFamilyTracker(r.PathValue("token"))
 		if !ok {

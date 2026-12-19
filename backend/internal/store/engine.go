@@ -22,14 +22,16 @@ type AIService interface {
 }
 
 type Snapshot struct {
-	CityID        string                 `json:"city_id"`
-	Timestamp     time.Time              `json:"timestamp"`
-	Hospitals     []domain.Hospital      `json:"hospitals"`
-	FloodZones    []domain.FloodZone     `json:"flood_zones"`
-	Ambulances    []domain.Ambulance     `json:"ambulances"`
-	Cases         []domain.EmergencyCase `json:"cases"`
-	SimState      domain.SimState        `json:"sim_state"`
-	ImpactMetrics domain.ImpactMetrics   `json:"impact_metrics"`
+	CityID           string                   `json:"city_id"`
+	Timestamp        time.Time                `json:"timestamp"`
+	Hospitals        []domain.Hospital        `json:"hospitals"`
+	FloodZones       []domain.FloodZone       `json:"flood_zones"`
+	TrafficJunctions []domain.TrafficJunction `json:"traffic_junctions"`
+	Ambulances       []domain.Ambulance       `json:"ambulances"`
+	Cases            []domain.EmergencyCase   `json:"cases"`
+	AuditEvents      []domain.AuditEvent      `json:"audit_events"`
+	SimState         domain.SimState          `json:"sim_state"`
+	ImpactMetrics    domain.ImpactMetrics     `json:"impact_metrics"`
 }
 
 type EvaluateRequest struct {
@@ -50,6 +52,7 @@ type EvaluateResponse struct {
 	EstimatedMinutesSaved    int                           `json:"estimated_minutes_saved"`
 	SecondaryTransferAvoided bool                          `json:"secondary_transfer_avoided"`
 	StabilizeFirstAlert      *string                       `json:"stabilize_first_alert"`
+	StabilizePlan            *domain.StabilizePlan         `json:"stabilize_plan,omitempty"`
 }
 
 type DispatchRequest struct {
@@ -87,13 +90,15 @@ type Engine struct {
 	floodOrder   []string
 	ambulances   map[string]*domain.Ambulance
 	ambOrder     []string
-	cases        map[string]*domain.EmergencyCase
-	caseOrder    []string
-	familyIndex  map[string]string // token -> caseID
-	simState     domain.SimState
-	impact       domain.ImpactMetrics
-	nextCaseSeq  int
-	subscribers  map[chan Snapshot]struct{}
+	cases            map[string]*domain.EmergencyCase
+	caseOrder        []string
+	familyIndex      map[string]string // token -> caseID
+	trafficJunctions []domain.TrafficJunction
+	auditEvents      []domain.AuditEvent
+	simState         domain.SimState
+	impact           domain.ImpactMetrics
+	nextCaseSeq      int
+	subscribers      map[chan Snapshot]struct{}
 }
 
 func NewEngine(cityID string, ai AIService, router *routing.Router) *Engine {
@@ -138,6 +143,8 @@ func (e *Engine) Reset() {
 	e.cases = make(map[string]*domain.EmergencyCase)
 	e.caseOrder = nil
 	e.familyIndex = make(map[string]string)
+	e.trafficJunctions = city.MumbaiTrafficJunctions()
+	e.auditEvents = nil
 	e.simState = domain.SimState{}
 	e.impact = domain.ImpactMetrics{}
 	e.nextCaseSeq = 1
@@ -193,14 +200,16 @@ func (e *Engine) snapshotLocked() Snapshot {
 	}
 
 	return Snapshot{
-		CityID:        e.cityID,
-		Timestamp:     now,
-		Hospitals:     hospitals,
-		FloodZones:    floods,
-		Ambulances:    ambulances,
-		Cases:         cases,
-		SimState:      e.simState,
-		ImpactMetrics: e.impact,
+		CityID:           e.cityID,
+		Timestamp:        now,
+		Hospitals:        hospitals,
+		FloodZones:       floods,
+		TrafficJunctions: append([]domain.TrafficJunction(nil), e.trafficJunctions...),
+		Ambulances:       ambulances,
+		Cases:            cases,
+		AuditEvents:      append([]domain.AuditEvent(nil), e.auditEvents...),
+		SimState:         e.simState,
+		ImpactMetrics:    e.impact,
 	}
 }
 
@@ -345,6 +354,7 @@ func (e *Engine) rankCandidates(ctx context.Context, origin domain.LatLng, triag
 		EstimatedMinutesSaved:    ranked.EstimatedMinutesSaved,
 		SecondaryTransferAvoided: ranked.SecondaryTransferAvoided,
 		StabilizeFirstAlert:      ranked.StabilizeFirstAlert,
+		StabilizePlan:            ranked.StabilizePlan,
 	}, nil
 }
 
@@ -418,6 +428,8 @@ func (e *Engine) DispatchCase(req DispatchRequest) (domain.EmergencyCase, error)
 	initialMsg := fmt.Sprintf("PRE-ALERT: Incoming %s (%s) | ETA %.0f min | Need: %v",
 		req.Triage.Severity, req.Triage.DPDPClinicalSummary, etaMin, req.Triage.RequiredCapabilities)
 
+	greenCorridor := buildGreenCorridor(coords, etaMin, req.Triage.Severity, e.trafficJunctions)
+
 	ec := &domain.EmergencyCase{
 		ID:                       caseID,
 		CreatedAt:                now,
@@ -443,11 +455,19 @@ func (e *Engine) DispatchCase(req DispatchRequest) (domain.EmergencyCase, error)
 		MinutesSaved:             req.MinutesSaved,
 		SecondaryTransferAvoided: req.TransferAvoided,
 		NearestComparison:        req.NearestComparison,
+		GreenCorridor:            greenCorridor,
 	}
 
 	e.cases[caseID] = ec
 	e.caseOrder = append(e.caseOrder, caseID)
 	e.familyIndex[famToken] = caseID
+
+	e.recordAuditLocked("DISPATCH", "DISPATCH_CASE", caseID, "Triage + Readiness Match",
+		fmt.Sprintf("Locked 1 bed at %s; generated anonymized ER pre-alert & tokenized family link", h.Name))
+	if len(greenCorridor) > 0 {
+		e.recordAuditLocked("TRAFFIC_POLICE", "GREEN_CORRIDOR_REQUESTED", caseID, "Route & ETA Window Only",
+			fmt.Sprintf("Requested clearance across %d Mumbai arterial junctions (zero medical data shared)", len(greenCorridor)))
+	}
 
 	e.impact.TotalDispatches++
 	e.impact.ActiveCases = e.countActiveLocked()
@@ -572,12 +592,16 @@ func (e *Engine) DivertCase(ctx context.Context, caseID, reason string) (domain.
 	c.RoutingSource = newRec.RoutingSource
 	c.Backups = eval.Recommendations
 	c.UpdatedAt = now
+	c.GreenCorridor = buildGreenCorridor(newRec.RouteCoords, newRec.ETAP50Min, triage.Severity, e.trafficJunctions)
 	c.PreAlertEvents = append(c.PreAlertEvents, domain.PreAlertEvent{
 		Timestamp: now,
 		Hospital:  newRec.HospitalName,
 		Message:   fmt.Sprintf("URGENT DIVERSION PRE-ALERT: %s (%s) | New ETA %.0f min", triage.Severity, triage.DPDPClinicalSummary, newRec.ETAP50Min),
 		Kind:      "INITIAL",
 	})
+
+	e.recordAuditLocked("DISPATCH", "AUTO_DIVERSION", caseID, "De-identified Clinical + Route",
+		fmt.Sprintf("Diverted from old facility to %s; old pre-alert revoked", newRec.HospitalName))
 
 	if amb, exists := e.ambulances[c.AmbulanceID]; exists && len(newRec.RouteCoords) > 0 {
 		amb.RouteCoords = newRec.RouteCoords
@@ -612,6 +636,8 @@ func (e *Engine) AcknowledgePreAlert(caseID string) (domain.EmergencyCase, error
 		Message:   "ER / ICU Team Acknowledged — Bay & Specialist Prepped",
 		Kind:      "ACK",
 	})
+	e.recordAuditLocked("HOSPITAL_ER", "PRE_ALERT_ACK", caseID, "DPDP Minimized Clinical",
+		fmt.Sprintf("%s acknowledged readiness prep", c.AssignedHospitalName))
 	out := *c
 	e.mu.Unlock()
 	e.broadcast()
@@ -772,6 +798,178 @@ func (e *Engine) GetFamilyTracker(token string) (domain.FamilyTrackerView, bool)
 		Milestones:        milestones,
 		PrivacyNotice:     "Protected under India DPDP Act 2023 — medical details & personal identifiers are never shared on public tracking links.",
 	}, true
+}
+
+func (e *Engine) ClearCorridorJunction(caseID, junctionID string) (domain.EmergencyCase, error) {
+	e.mu.Lock()
+	c, ok := e.cases[caseID]
+	if !ok {
+		e.mu.Unlock()
+		return domain.EmergencyCase{}, fmt.Errorf("case %q not found", caseID)
+	}
+	now := time.Now().UTC()
+	found := false
+	jName := junctionID
+	for i := range c.GreenCorridor {
+		if c.GreenCorridor[i].JunctionID == junctionID {
+			c.GreenCorridor[i].Status = "CLEARED"
+			c.GreenCorridor[i].ClearedAt = &now
+			jName = c.GreenCorridor[i].JunctionName
+			found = true
+			break
+		}
+	}
+	if !found {
+		e.mu.Unlock()
+		return domain.EmergencyCase{}, fmt.Errorf("junction %q not on case corridor", junctionID)
+	}
+	c.UpdatedAt = now
+	c.PreAlertEvents = append(c.PreAlertEvents, domain.PreAlertEvent{
+		Timestamp: now,
+		Hospital:  c.AssignedHospitalName,
+		Message:   fmt.Sprintf("Mumbai Police cleared Green Corridor at %s", jName),
+		Kind:      "CORRIDOR_CLEARED",
+	})
+	e.recordAuditLocked("TRAFFIC_POLICE", "CORRIDOR_CLEARED", caseID, "Junction ETA Only",
+		fmt.Sprintf("Cleared signal priority at %s", jName))
+	out := *c
+	e.mu.Unlock()
+	e.broadcast()
+	return out, nil
+}
+
+func (e *Engine) GetDPDPInspector(caseID string) (domain.DPDPInspectorView, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	c, ok := e.cases[caseID]
+	if !ok {
+		return domain.DPDPInspectorView{}, false
+	}
+
+	h := e.hospitals[c.AssignedHospitalID]
+	hospView := domain.HospitalPreAlertView{
+		CaseID:               c.ID,
+		HospitalID:           c.AssignedHospitalID,
+		HospitalName:         c.AssignedHospitalName,
+		AmbulanceCallSign:    c.AmbulanceCallSign,
+		Status:               c.Status,
+		ETAMin:               c.ETAMin,
+		DPDPClinicalSummary:  c.Triage.DPDPClinicalSummary,
+		Category:             c.Triage.Category,
+		Severity:             c.Triage.Severity,
+		RequiredCapabilities: c.Triage.RequiredCapabilities,
+		LatestVitals:         c.Vitals,
+		PreAlertAck:          c.PreAlertAck,
+		PreAlertAckAt:        c.PreAlertAckAt,
+		PreAlertEvents:       c.PreAlertEvents,
+		PrivacyMode:          "DPDP_ACT_2023_MINIMIZED",
+	}
+
+	milestones := []string{"Ambulance Dispatched"}
+	if c.Status == "DIVERTED" {
+		milestones = append(milestones, "Re-routed to Ready Hospital")
+	}
+	milestones = append(milestones, "En Route to Hospital")
+	if c.PreAlertAck {
+		milestones = append(milestones, "Hospital ER Team Pre-Alerted & Ready")
+	}
+	if c.Status == "ARRIVED" {
+		milestones = append(milestones, "Arrived Safely at Hospital")
+	}
+	famView := domain.FamilyTrackerView{
+		Token:             c.FamilyToken,
+		CaseRef:           c.ID,
+		HospitalName:      c.AssignedHospitalName,
+		HospitalAddress:   h.Address,
+		Ward:              h.Ward,
+		AmbulanceCallSign: c.AmbulanceCallSign,
+		Status:            c.Status,
+		ETAMin:            c.ETAMin,
+		Milestones:        milestones,
+		PrivacyNotice:     "Protected under India DPDP Act 2023 — medical details & personal identifiers are never shared on public tracking links.",
+	}
+
+	var caseAudit []domain.AuditEvent
+	for i := len(e.auditEvents) - 1; i >= 0; i-- {
+		if e.auditEvents[i].CaseID == caseID {
+			caseAudit = append(caseAudit, e.auditEvents[i])
+		}
+	}
+
+	provenance := []domain.DataProvenanceItem{
+		{Dataset: "14 Mumbai Hospitals (Coordinates, Wards, Facility Type)", Category: "REAL_PUBLIC_BASELINE", Source: "BMC / MCGM & OpenStreetMap"},
+		{Dataset: "Road Geometry & Base Drive Times", Category: "REAL_PUBLIC_BASELINE", Source: "OpenStreetMap / OSRM"},
+		{Dataset: "5 Monsoon Waterlogging Hotspots & 8 Arterial Junctions", Category: "REAL_PUBLIC_BASELINE", Source: "Mumbai Monsoon & Traffic GIS Baselines"},
+		{Dataset: "Live ICU/ER/Ventilator Counts & Specialist Roster", Category: "SIMULATED_LIVE_FEED", Source: "Documented Synthetic Telemetry Stream"},
+		{Dataset: "Ambulance GPS Movement & Peak-Hour/Flood Triggers", Category: "SIMULATED_LIVE_FEED", Source: "Interactive Simulation Engine"},
+	}
+
+	return domain.DPDPInspectorView{
+		CaseID:          c.ID,
+		HospitalPayload: hospView,
+		FamilyPayload:   famView,
+		AuditTrail:      caseAudit,
+		DataProvenance:  provenance,
+	}, true
+}
+
+func (e *Engine) recordAuditLocked(actorRole, action, caseID, scope, note string) {
+	e.auditEvents = append(e.auditEvents, domain.AuditEvent{
+		Timestamp: time.Now().UTC(),
+		ActorRole: actorRole,
+		Action:    action,
+		CaseID:    caseID,
+		DataScope: scope,
+		DPDPNote:  note,
+	})
+	if len(e.auditEvents) > 100 {
+		e.auditEvents = e.auditEvents[len(e.auditEvents)-100:]
+	}
+}
+
+func buildGreenCorridor(routeCoords []domain.LatLng, etaMin float64, severity string, junctions []domain.TrafficJunction) []domain.GreenCorridorSignal {
+	if len(routeCoords) < 2 || (severity != "CRITICAL" && severity != "URGENT") {
+		return nil
+	}
+	type hit struct {
+		stepIdx int
+		j       domain.TrafficJunction
+	}
+	var hits []hit
+	for _, j := range junctions {
+		bestIdx := -1
+		bestDist := 1800.0 // within 1.8km of route polyline
+		for idx, pt := range routeCoords {
+			d := routing.HaversineMeters(pt, j.Location)
+			if d <= bestDist {
+				bestDist = d
+				bestIdx = idx
+			}
+		}
+		if bestIdx >= 0 {
+			hits = append(hits, hit{stepIdx: bestIdx, j: j})
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool { return hits[i].stepIdx < hits[j].stepIdx })
+	if len(hits) > 4 {
+		hits = hits[:4]
+	}
+
+	signals := make([]domain.GreenCorridorSignal, 0, len(hits))
+	for _, h := range hits {
+		frac := float64(h.stepIdx) / float64(len(routeCoords)-1)
+		win := math.Round(max(1.0, etaMin*frac)*10) / 10
+		signals = append(signals, domain.GreenCorridorSignal{
+			JunctionID:   h.j.ID,
+			JunctionName: h.j.Name,
+			Corridor:     h.j.Corridor,
+			Location:     h.j.Location,
+			ETAWindowMin: win,
+			Status:       "REQUESTED",
+		})
+	}
+	return signals
 }
 
 // StartTicker advances active ambulances along their routes every 2 seconds.

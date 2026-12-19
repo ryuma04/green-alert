@@ -15,7 +15,9 @@ import {
   Zap,
 } from "lucide-react";
 import { MumbaiMap } from "@/components/MumbaiMap";
+import { DPDPInspectorModal } from "@/components/DPDPInspectorModal";
 import {
+  clearCorridorJunction,
   dispatchEmergency,
   evaluateEmergency,
   resetDemo,
@@ -74,6 +76,7 @@ export default function DispatchPage() {
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [inspectCaseId, setInspectCaseId] = useState<string | null>(null);
 
   async function handleEvaluate() {
     setEvaluating(true);
@@ -489,9 +492,36 @@ export default function DispatchPage() {
                   {evalResult.nearest_comparison}
                 </p>
                 {evalResult.stabilize_first_alert && (
-                  <div className="rounded-xl bg-[#FDF1D0] border-[2px] border-[#17151F] p-2.5 text-xs font-bold flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-[#D64545]" />
-                    <span>{evalResult.stabilize_first_alert}</span>
+                  <div className="rounded-xl bg-[#FDF1D0] border-[2px] border-[#17151F] p-3 text-xs space-y-2">
+                    <div className="font-bold flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#D64545]" />
+                      <span>{evalResult.stabilize_first_alert}</span>
+                    </div>
+                    {evalResult.stabilize_plan && (
+                      <div className="bg-white rounded-xl border border-[#17151F] p-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-mono-chip text-[10px] font-bold bg-[#B9E4A1] px-2 py-0.5 rounded-full border border-[#17151F] mr-2">
+                            2-TIER SPLIT PLAN
+                          </span>
+                          <span className="font-semibold">
+                            {evalResult.stabilize_plan.rationale}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDispatch(
+                              evalResult.stabilize_plan!.stabilize_hospital_id,
+                              true
+                            )
+                          }
+                          className="btn-secondary text-xs py-1.5 px-3"
+                        >
+                          Route to Stabilization ER (
+                          {evalResult.stabilize_plan.stabilize_eta_min}m)
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -694,6 +724,38 @@ export default function DispatchPage() {
                     ))}
                 </div>
 
+                {c.green_corridor && c.green_corridor.length > 0 && (
+                  <div className="rounded-2xl bg-[#FDF1D0] border-[2px] border-[#17151F] p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span>🚦 Mumbai Police Green Corridor</span>
+                      <span className="font-mono-chip text-[10px] bg-white px-2 py-0.5 rounded-full border border-[#17151F]">
+                        ROUTE ONLY · NO CLINICAL DATA
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {c.green_corridor.map((j) => (
+                        <button
+                          key={j.junction_id}
+                          type="button"
+                          disabled={j.status === "CLEARED" || c.status === "ARRIVED"}
+                          onClick={() =>
+                            clearCorridorJunction(c.id, j.junction_id)
+                          }
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold border border-[#17151F] transition ${
+                            j.status === "CLEARED"
+                              ? "bg-[#B9E4A1] cursor-default"
+                              : "bg-white hover:bg-[#F9D56E] cursor-pointer"
+                          }`}
+                        >
+                          {j.status === "CLEARED" ? "✓ " : `T+${j.eta_window_min}m · `}
+                          {j.junction_name.split(" (")[0]}
+                          {j.status !== "CLEARED" && " · Tap Clear"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                   <span className="font-semibold text-[#5A5870]">
                     {c.secondary_transfer_avoided && (
@@ -703,7 +765,14 @@ export default function DispatchPage() {
                       </span>
                     )}
                   </span>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setInspectCaseId(c.id)}
+                      className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+                    >
+                      <span>DPDP &amp; Provenance</span>
+                    </button>
                     <Link
                       href={`/family/${c.family_token}`}
                       className="inline-flex items-center gap-1 font-bold underline"
@@ -724,6 +793,11 @@ export default function DispatchPage() {
           </div>
         )}
       </section>
+
+      <DPDPInspectorModal
+        caseId={inspectCaseId}
+        onClose={() => setInspectCaseId(null)}
+      />
     </div>
   );
 }

@@ -287,6 +287,27 @@ export default function AmbulancePage() {
               </span>
             </div>
 
+            {activeCase.green_corridor && activeCase.green_corridor.length > 0 && (
+              <div className="rounded-2xl bg-white border-[2px] border-[#17151F] p-3 space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#5A5870]">
+                  Mumbai Police Green Corridor Status
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeCase.green_corridor.map((j) => (
+                    <span
+                      key={j.junction_id}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold border border-[#17151F] ${
+                        j.status === "CLEARED" ? "bg-[#B9E4A1]" : "bg-[#FDF1D0]"
+                      }`}
+                    >
+                      {j.status === "CLEARED" ? "✓ Cleared: " : `T+${j.eta_window_min}m: `}
+                      {j.junction_name.split(" (")[0]}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Big Crew Action Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               <button

@@ -129,9 +129,61 @@ type EmergencyCase struct {
 	PreAlertEvents         []PreAlertEvent        `json:"pre_alert_events"`
 	MilestoneFlags         map[string]bool        `json:"-"`
 	OverrideReason         string                 `json:"override_reason,omitempty"`
-	MinutesSaved           int                    `json:"minutes_saved"`
-	SecondaryTransferAvoided bool                 `json:"secondary_transfer_avoided"`
-	NearestComparison      string                 `json:"nearest_comparison"`
+	MinutesSaved           int                     `json:"minutes_saved"`
+	SecondaryTransferAvoided bool                  `json:"secondary_transfer_avoided"`
+	NearestComparison      string                  `json:"nearest_comparison"`
+	GreenCorridor          []GreenCorridorSignal   `json:"green_corridor,omitempty"`
+}
+
+type StabilizePlan struct {
+	StabilizeHospitalID   string  `json:"stabilize_hospital_id"`
+	StabilizeHospitalName string  `json:"stabilize_hospital_name"`
+	StabilizeETAMin       float64 `json:"stabilize_eta_min"`
+	DefinitiveHospitalID  string  `json:"definitive_hospital_id"`
+	DefinitiveHospitalName string `json:"definitive_hospital_name"`
+	DefinitiveETAMin      float64 `json:"definitive_eta_min"`
+	Rationale             string  `json:"rationale"`
+}
+
+type TrafficJunction struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Corridor   string `json:"corridor"`
+	Location   LatLng `json:"location"`
+	Provenance string `json:"provenance"`
+}
+
+type GreenCorridorSignal struct {
+	JunctionID   string    `json:"junction_id"`
+	JunctionName string    `json:"junction_name"`
+	Corridor     string    `json:"corridor"`
+	Location     LatLng    `json:"location"`
+	ETAWindowMin float64   `json:"eta_window_min"`
+	Status       string    `json:"status"` // REQUESTED | CLEARED
+	ClearedAt    *time.Time `json:"cleared_at,omitempty"`
+}
+
+type AuditEvent struct {
+	Timestamp time.Time `json:"timestamp"`
+	ActorRole string    `json:"actor_role"` // DISPATCH | HOSPITAL_ER | AMBULANCE_CREW | TRAFFIC_POLICE | FAMILY_PUBLIC
+	Action    string    `json:"action"`
+	CaseID    string    `json:"case_id"`
+	DataScope string    `json:"data_scope"`
+	DPDPNote  string    `json:"dpdp_note"`
+}
+
+type DataProvenanceItem struct {
+	Dataset    string `json:"dataset"`
+	Category   string `json:"category"` // REAL_PUBLIC_BASELINE | SIMULATED_LIVE_FEED
+	Source     string `json:"source"`
+}
+
+type DPDPInspectorView struct {
+	CaseID           string               `json:"case_id"`
+	HospitalPayload  HospitalPreAlertView `json:"hospital_payload"`
+	FamilyPayload    FamilyTrackerView    `json:"family_payload"`
+	AuditTrail       []AuditEvent         `json:"audit_trail"`
+	DataProvenance   []DataProvenanceItem `json:"data_provenance"`
 }
 
 // HospitalPreAlertView enforces DPDP Act 2023 data minimization for receiving ER teams.

@@ -167,7 +167,26 @@ export default function MumbaiMapInner({
       }).addTo(group);
     }
 
-    // 6. Ambulances
+    // 6. Green Corridor Traffic Junction pins for active cases
+    for (const c of activeCases) {
+      if (c.status === "ARRIVED" || !c.green_corridor) continue;
+      for (const j of c.green_corridor) {
+        const bg = j.status === "CLEARED" ? "#B9E4A1" : "#F9D56E";
+        const jIcon = L.divIcon({
+          className: "",
+          html: `<div style="background:${bg};color:#17151F;border:2px solid #17151F;border-radius:9999px;padding:1px 7px;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:10px;white-space:nowrap;">🚦 ${j.status === "CLEARED" ? "CLR" : `T+${j.eta_window_min}m`}</div>`,
+          iconSize: [74, 20],
+          iconAnchor: [37, 10],
+        });
+        L.marker([j.location.lat, j.location.lng], { icon: jIcon })
+          .bindPopup(
+            `<strong>Green Corridor: ${j.junction_name}</strong><br/>Status: ${j.status} · ETA Window: ~${j.eta_window_min}m`
+          )
+          .addTo(group);
+      }
+    }
+
+    // 7. Ambulances
     for (const amb of ambulances) {
       const bg = amb.status === "EN_ROUTE" ? "#F9D56E" : "#A8CCF4";
       const ambIcon = L.divIcon({

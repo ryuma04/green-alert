@@ -131,6 +131,16 @@ class RankedHospital(BaseModel):
     warnings: list[str]
 
 
+class StabilizePlan(BaseModel):
+    stabilize_hospital_id: str
+    stabilize_hospital_name: str
+    stabilize_eta_min: float
+    definitive_hospital_id: str
+    definitive_hospital_name: str
+    definitive_eta_min: float
+    rationale: str
+
+
 class RankHospitalsResponse(BaseModel):
     recommendations: list[RankedHospital]
     nearest_hospital_name: str
@@ -139,4 +149,5 @@ class RankHospitalsResponse(BaseModel):
     estimated_minutes_saved: int
     secondary_transfer_avoided: bool
     stabilize_first_alert: str | None = None
+    stabilize_plan: StabilizePlan | None = None
 
