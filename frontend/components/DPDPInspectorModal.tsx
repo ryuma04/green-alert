@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Database, Lock, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, Code2, Database, Lock, ShieldCheck, X } from "lucide-react";
 import { fetchDPDPInspector } from "@/lib/api";
 import type { DPDPInspectorView } from "@/lib/types";
 
@@ -16,16 +16,21 @@ export function DPDPInspectorModal({
 }: DPDPInspectorModalProps) {
   const [data, setData] = useState<DPDPInspectorView | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showRawJson, setShowRawJson] = useState(false);
 
   useEffect(() => {
     if (!caseId) return;
     setLoading(true);
+    setShowRawJson(false);
     fetchDPDPInspector(caseId)
       .then((res) => setData(res))
       .finally(() => setLoading(false));
   }, [caseId]);
 
   if (!caseId) return null;
+
+  const h = data?.hospital_payload;
+  const f = data?.family_payload;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#17151F]/55 flex items-center justify-center p-4">
@@ -37,7 +42,7 @@ export function DPDPInspectorModal({
               India DPDP Act 2023 &amp; Data Provenance
             </span>
             <h2 className="font-display font-extrabold text-2xl mt-2">
-              Live Privacy &amp; Payload Inspector · {caseId}
+              Live Privacy &amp; Access Inspector · {caseId}
             </h2>
           </div>
           <button
@@ -49,42 +54,135 @@ export function DPDPInspectorModal({
           </button>
         </div>
 
-        {loading || !data ? (
+        {loading || !data || !h || !f ? (
           <div className="card-brutal text-center font-bold py-8">
-            Loading live role-scoped payloads...
+            Loading live role-scoped views...
           </div>
         ) : (
           <div className="space-y-5">
-            {/* Side-by-side Role Payloads */}
+            {/* Side-by-side Human-Readable Privacy Comparison */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="card-brutal bg-[#C3B1F5]/35 space-y-2 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm">
-                    Hospital ER Pre-Alert Payload
+              {/* Hospital ER View */}
+              <div className="card-brutal bg-[#C3B1F5]/35 space-y-3 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-extrabold text-base">
+                    Hospital ER Pre-Alert View
                   </span>
-                  <span className="font-mono-chip text-[10px] bg-white border border-[#17151F] px-2 py-0.5 rounded-full">
+                  <span className="font-mono-chip text-[10px] font-bold bg-white border border-[#17151F] px-2.5 py-0.5 rounded-full">
                     MINIMIZED CLINICAL
                   </span>
                 </div>
-                <pre className="bg-white rounded-2xl border-[2px] border-[#17151F] p-3 text-[11px] font-mono-chip overflow-x-auto max-h-56">
-                  {JSON.stringify(data.hospital_payload, null, 2)}
-                </pre>
+
+                <div className="bg-white rounded-2xl border-[2px] border-[#17151F] divide-y divide-[#17151F]/15 text-xs">
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-[#5A5870] font-semibold">Case &amp; Unit</span>
+                    <span className="font-mono-chip font-bold">
+                      {h.case_id} · {h.ambulance_call_sign}
+                    </span>
+                  </div>
+                  <div className="p-3 space-y-1">
+                    <div className="text-[#5A5870] font-semibold flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#17151F]" />
+                      <span>De-identified Clinical Summary</span>
+                    </div>
+                    <div className="font-bold text-[#17151F]">
+                      {h.dpdp_clinical_summary}
+                    </div>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-[#5A5870] font-semibold">Prep Required</span>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {h.required_capabilities.map((cap) => (
+                        <span
+                          key={cap}
+                          className="rounded-full bg-[#FDF1D0] border border-[#17151F] px-2 py-0.5 text-[10px] font-bold"
+                        >
+                          {cap}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2 bg-[#FDECEC]/60 rounded-b-2xl">
+                    <span className="text-[#D64545] font-bold">
+                      Name / Phone / Aadhaar
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D64545] text-[#D64545] px-2.5 py-0.5 text-[10px] font-bold">
+                      <Lock className="w-3 h-3" />
+                      Never Collected
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              <div className="card-brutal bg-[#A8CCF4]/35 space-y-2 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm flex items-center gap-1">
-                    <Lock className="w-3.5 h-3.5" />
-                    Family Public Tracker Payload
+              {/* Family Public View */}
+              <div className="card-brutal bg-[#A8CCF4]/35 space-y-3 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-extrabold text-base flex items-center gap-1.5">
+                    <Lock className="w-4 h-4" />
+                    Family Public Tracker View
                   </span>
-                  <span className="font-mono-chip text-[10px] bg-[#B9E4A1] border border-[#17151F] px-2 py-0.5 rounded-full">
+                  <span className="font-mono-chip text-[10px] font-bold bg-[#B9E4A1] border border-[#17151F] px-2.5 py-0.5 rounded-full">
                     ZERO PII / ZERO CLINICAL
                   </span>
                 </div>
-                <pre className="bg-white rounded-2xl border-[2px] border-[#17151F] p-3 text-[11px] font-mono-chip overflow-x-auto max-h-56">
-                  {JSON.stringify(data.family_payload, null, 2)}
-                </pre>
+
+                <div className="bg-white rounded-2xl border-[2px] border-[#17151F] divide-y divide-[#17151F]/15 text-xs">
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-[#5A5870] font-semibold">Destination</span>
+                    <span className="font-bold text-right">
+                      {f.hospital_name} (Ward {f.ward})
+                    </span>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-[#5A5870] font-semibold">Live ETA &amp; Status</span>
+                    <span className="font-mono-chip font-bold">
+                      {f.eta_min} min · {f.status}
+                    </span>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-[#5A5870] font-semibold">Journey Milestones</span>
+                    <span className="font-semibold text-right">
+                      {f.milestones.join(" → ")}
+                    </span>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2 bg-[#B9E4A1]/35 rounded-b-2xl">
+                    <span className="font-bold text-[#17151F]">
+                      Diagnosis, Vitals &amp; Identity
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#17151F] px-2.5 py-0.5 text-[10px] font-bold">
+                      <Lock className="w-3 h-3" />
+                      Redacted at API Layer
+                    </span>
+                  </div>
+                </div>
               </div>
+            </div>
+
+            {/* Optional Raw API Payload Toggle */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowRawJson((v) => !v)}
+                className="chip-clay text-xs font-bold border border-[#17151F]"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>
+                  {showRawJson
+                    ? "Hide Raw Wire Payloads"
+                    : "Show Raw Wire Payloads (Technical Audit)"}
+                </span>
+              </button>
+
+              {showRawJson && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                  <pre className="bg-white rounded-2xl border-[2px] border-[#17151F] p-3 text-[11px] font-mono-chip overflow-x-auto max-h-48">
+                    {JSON.stringify(h, null, 2)}
+                  </pre>
+                  <pre className="bg-white rounded-2xl border-[2px] border-[#17151F] p-3 text-[11px] font-mono-chip overflow-x-auto max-h-48">
+                    {JSON.stringify(f, null, 2)}
+                  </pre>
+                </div>
+              )}
             </div>
 
             {/* DPDP Audit Trail */}
@@ -149,4 +247,3 @@ export function DPDPInspectorModal({
     </div>
   );
 }
-
